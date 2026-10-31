@@ -1,7 +1,6 @@
 \ Stateless native star analysis; records belong to frames.
 need ForthVT100
 
-LIBRARY: ImageAnalysisNative.dll
 Extern: int "C" AnalyzeStars(
     int * pixels, int width, int height, int median, int mad,
     int * stars

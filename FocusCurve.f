@@ -1,5 +1,4 @@
 \ Numerical focus-curve binding; equipment and acceptance policy belong to callers.
-LIBRARY: ImageAnalysisNative.dll
 
 \ ( max_stars -- status ) Reset the run; limit final survivors, not tracked identities.
 Extern: int "C" start_computation( int max_stars ) ;
