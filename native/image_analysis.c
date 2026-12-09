@@ -6,7 +6,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { RADIAL_BINS = 2 * APERTURE_RADIUS_PIXELS * RADIAL_BINS_PER_PIXEL + 1 };
+enum {
+    RADIAL_BINS = 2 * APERTURE_RADIUS_PIXELS * RADIAL_BINS_PER_PIXEL + 1,
+    SECTOR_AXIS = 4,
+    SECTOR_COUNT = SECTOR_AXIS * SECTOR_AXIS,
+    STARS_PER_SECTOR = MAX_STARS / SECTOR_COUNT
+};
 
 typedef struct Candidate {
     double flux;
@@ -203,7 +208,8 @@ static int discover(const uint16_t *pixels, uint32_t width, uint32_t height,
     size_t count = (size_t)width * height, seed, head, tail, capacity = 1024;
     size_t *queue;
     unsigned char *visited;
-    int selected = 0;
+    int counts[SECTOR_COUNT] = {0};
+    int selected = 0, sector;
 
     visited = calloc(count, 1);
     queue = malloc(capacity * sizeof(*queue));
@@ -260,12 +266,21 @@ static int discover(const uint16_t *pixels, uint32_t width, uint32_t height,
             if (measure(pixels, width, height, sky, sx / flux, sy / flux,
                         &candidate.star)) {
                 quality(&candidate.star, sky, mad);
-                retain(candidates, &selected, MAX_STARS, candidate);
+                sector = (int)(candidate.star.y * SECTOR_AXIS / height) * SECTOR_AXIS
+                    + (int)(candidate.star.x * SECTOR_AXIS / width);
+                retain(candidates + sector * STARS_PER_SECTOR,
+                    &counts[sector], STARS_PER_SECTOR, candidate);
             }
         }
     }
     free(queue);
     free(visited);
+    /* Compact populated sectors without lending empty slots to crowded ones. */
+    for (sector = 0; sector < SECTOR_COUNT; ++sector) {
+        memmove(candidates + selected, candidates + sector * STARS_PER_SECTOR,
+            counts[sector] * sizeof(*candidates));
+        selected += counts[sector];
+    }
     return selected;
 }
 

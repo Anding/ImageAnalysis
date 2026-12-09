@@ -168,13 +168,13 @@ static void limit_and_independence(void)
     CHECK(memcmp(stars + MAX_STARS + 1, &guard, sizeof(guard)) == 0);
     NEAR(stars[0].x, 664, 1e-12); /* brightest star is the last discovered */
     NEAR(stars[0].y, 664, 1e-12);
-    NEAR(stars[255].x, 664, 1e-12);
-    NEAR(stars[255].y, 64, 1e-12);
+    NEAR(stars[255].x, 24, 1e-12);
+    NEAR(stars[255].y, 24, 1e-12);
     for (x = 1; x < MAX_STARS; ++x)
         CHECK(stars[x - 1].flux > stars[x].flux);
     fill(pixels, WIDTH * WIDTH, 2000);
     CHECK(AnalyzeStars(pixels, WIDTH, WIDTH, 2000, 0, other) == 0);
-    NEAR(stars[255].y, 64, 1e-12); /* no process-global result storage */
+    NEAR(stars[255].y, 24, 1e-12); /* no process-global result storage */
     free(pixels);
 }
 
@@ -185,6 +185,63 @@ static void source(uint16_t *pixels, unsigned width, unsigned x, unsigned y, uns
     pixels[y * width + x + 1] = (uint16_t)(1000 + signal);
     pixels[(y - 1) * width + x] = (uint16_t)(1000 + signal);
     pixels[(y + 1) * width + x] = (uint16_t)(1000 + signal);
+}
+
+static void spatial_retention(void)
+{
+    enum { WIDTH = 801, HEIGHT = 769 };
+    uint16_t *pixels = malloc(WIDTH * HEIGHT * sizeof(*pixels));
+    unsigned cell, x, y, i, counts[16] = {0};
+    CHECK(pixels != NULL);
+    fill(pixels, WIDTH * HEIGHT, 1000);
+    /* Each sector has 25 sources; later, brighter sources must displace early ones. */
+    for (cell = 0; cell < 16; ++cell) {
+        for (y = 0; y < 5; ++y) {
+            for (x = 0; x < 5; ++x) {
+                source(pixels, WIDTH, 24 + cell % 4 * 200 + x * 36,
+                    24 + cell / 4 * 192 + y * 36, 100 + cell * 25 + y * 5 + x);
+            }
+        }
+    }
+    CHECK(analyze(pixels, WIDTH, HEIGHT) == MAX_STARS);
+    for (i = 0; i < MAX_STARS; ++i) {
+        cell = (unsigned)(stars[i].y * 4 / HEIGHT) * 4
+            + (unsigned)(stars[i].x * 4 / WIDTH);
+        ++counts[cell];
+        CHECK(stars[i].flux >= 6 * (100 + cell * 25 + 9));
+        if (i) CHECK(stars[i - 1].flux > stars[i].flux);
+    }
+    for (cell = 0; cell < 16; ++cell) CHECK(counts[cell] == 16);
+
+    /* A sparse field does not fill empty sectors from a crowded sector. */
+    fill(pixels, WIDTH * HEIGHT, 1000);
+    for (y = 0; y < 5; ++y)
+        for (x = 0; x < 5; ++x)
+            source(pixels, WIDTH, 24 + x * 36, 24 + y * 36, 100);
+    source(pixels, WIDTH, 624, 600, 50);
+    CHECK(analyze(pixels, WIDTH, HEIGHT) == 17);
+    NEAR(stars[16].x, 624, 1e-12);
+    NEAR(stars[16].y, 600, 1e-12);
+    /* Equal-flux ties still prefer X, then Y, at the per-sector cut. */
+    for (i = 0; i < 16; ++i) {
+        NEAR(stars[i].x, 24 + i / 5 * 36, 1e-12);
+        NEAR(stars[i].y, 24 + i % 5 * 36, 1e-12);
+    }
+
+    /* On non-divisible dimensions, x=200 is below the first boundary (200.25). */
+    source(pixels, WIDTH, 200, 24, 200);
+    CHECK(analyze(pixels, WIDTH, HEIGHT) == 17);
+    NEAR(stars[0].x, 200, 1e-12);
+    for (i = 0; i < 4; ++i) {
+        fill(pixels, WIDTH * HEIGHT, 1000);
+        for (y = 0; y < 5; ++y)
+            for (x = 0; x < 5; ++x)
+                source(pixels, WIDTH, 24 + x * 36, 24 + y * 36, 100);
+        source(pixels, WIDTH, i < 2 ? 200 + i : 24,
+            i < 2 ? 24 : 192 + i - 2, 200);
+        CHECK(analyze(pixels, WIDTH, HEIGHT) == (i % 2 ? 17 : 16));
+    }
+    free(pixels);
 }
 
 static void selection_and_order(void)
@@ -296,6 +353,7 @@ int main(void)
     gaussian();
     median_and_mad();
     limit_and_independence();
+    spatial_retention();
     selection_and_order();
     contaminated_candidates();
     CHECK(AnalyzeStars(NULL, 64, 64, 1000, 0, stars) == -1);

@@ -40,8 +40,10 @@ typedef struct StarRecord {
  * C calculates the signal threshold from analysis_parameters.h:
  * max(MIN_SIGNAL_INCREMENT_ADU, MAD_MULTIPLIER * mad), above median.
  * The fifth argument is raw MAD, not a precomputed threshold.
- * Return up to MAX_STARS; retain by discovery flux on overflow, with no clipping
- * cutoff. Reject invalid apertures and HFD outside the configured range.
+ * A fixed 4x4 grid retains up to 16 candidates per sector by discovery flux;
+ * sectors use the measured centroid and equal fractions of bitmap dimensions.
+ * Unused sector slots are not reassigned. Return up to MAX_STARS, with no
+ * clipping cutoff. Reject invalid apertures and HFD outside the configured range.
  * No deblending or galaxy classification:
  * compact galaxy nuclei can resemble stars and require focus-curve validation.
  * stars: space for MAX_STARS records plus a zero terminator.

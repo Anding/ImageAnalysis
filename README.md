@@ -58,8 +58,7 @@ least three pixels per component. Each component supplies one candidate;
 there is no deblending. Discovery scans the **whole bitmap**, accumulating
 background-subtracted flux over each component's above-threshold pixels.
 After measurement rejects invalid apertures and HFD outside 1..16 pixels,
-overflow retains the brightest 256 candidates by this **discovery flux**,
-breaking equal-flux ties by increasing X, then increasing Y. Candidates whose
+the bitmap is divided into a fixed **4 x 4 grid**, retaining up to **16 candidates per sector** by this **discovery flux**. Sectors are equal fractions of the bitmap width and height, assigned by measured centroid; unused slots are not reassigned to other sectors. Equal-flux ties break by increasing X, then increasing Y. Candidates whose
 discovery-centred aperture crosses the edge are excluded before selection.
 
 Measurement precedes selection so invalid bright objects cannot consume slots.
