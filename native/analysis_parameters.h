@@ -30,6 +30,7 @@
 #define SAFE_PEAK_FRACTION 0.75         /* Raw full-scale headroom starts the soft risk. */
 #define TARGET_PEAK_FRACTION 0.5        /* Selection-frame baseline target. */
 #define AF_EXPOSURE_TOP_STARS 32
+#define AF_EXPOSURE_TARGET_STARS 7      /* Low-risk exposure coverage, independent of final curve count. */
 #define MAX_EXPOSURE_RISK 0.5
 #define MIN_EXPOSURE_CHANGE_FRACTION 0.05
 #define MIN_EXPOSURE_US 100000

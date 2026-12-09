@@ -1,8 +1,10 @@
 \ Numerical focus-curve binding; equipment and acceptance policy belong to callers.
 
-\ ( max_stars -- status ) Reset the run; limit final survivors, not tracked identities.
-Extern: int "C" start_computation( int max_stars ) ;
-\ ( stars exposure-addr -- status ) Select the fixed pool and recommend run baseline.
+\ ( width height -- status ) Reset the run with fixed bitmap geometry.
+\ Every valid stellar curve contributes to the centre-weighted final estimate.
+Extern: int "C" start_computation( int width, int height ) ;
+\ ( stars exposure-addr -- status ) Freeze identities and their spatial weights;
+\ recommend the run's exposure baseline independently of final curve weighting.
 Extern: int "C" select_focus_stars( int * stars, int * exposure ) ;
 \ ( stars position exposure-addr -- status ) Retain best trial; recommend local exposure.
 Extern: int "C" add_focus_point(

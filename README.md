@@ -120,10 +120,10 @@ dependency-free numerical regression.
 ## Independent native focus curve
 
 The same DLL exports the API in `native\focus_curve.h`, bound directly by
-`StarAnalysis.f`:
+`FocusCurve.f`. `FocusCurve_test1.f` is a hardware-free executable example of a centre-weighted sweep:
 
 ```c
-int start_computation(uint32_t max_stars);
+int start_computation(uint32_t width, uint32_t height);
 int select_focus_stars(const StarRecord *stars, uint32_t *exposure);
 int add_focus_point(const StarRecord *stars, int32_t focus_position,
                     uint32_t *exposure);
@@ -131,12 +131,13 @@ int finish_focus_point(void);
 int finish_computation(int32_t *best_focus, uint32_t *error);
 ```
 
-There is one active computation, not thread-safe. `start_computation` discards
-the previous run and accepts the desired final survivor limit, 1..256.
+There is one active computation, not thread-safe. `start_computation` discards the previous run and accepts the bitmap width and height, both at least two pixels. Keep these dimensions and ROI/binning fixed throughout the run. There is no final survivor limit: every valid curve contributes. This changes the focus-run ABI; deploy the DLL and `FocusCurve.f` together and restart Forth.
 `select_focus_stars` uses the entry-focus frame only for selection, not curve
 samples. It ranks all candidates by equal default weights of roundness and
 `min(1, flux / (2 * median_candidate_flux))`; coincident centroids are suppressed.
 It freezes up to 256 identities and recommends the run's baseline exposure.
+Selection also freezes a spatial weight `1 / (1 + u*u + v*v)` per identity. For bitmap coordinates, `u = (x - (width-1)/2) / ((width-1)/2)` and likewise for `v` and height. The centre has weight 1, an edge midpoint 1/2, and a corner 1/3. Tracking updates the matching coordinates but never these entry-frame weights. Brightness and roundness rank exposure guidance, not the final focus combination.
+
 Later frames never populate new slots. Mutual nearest matching within eight
 pixels skips ambiguous or competing detections. Keep ROI/binning fixed.
 
@@ -165,16 +166,15 @@ Exposure is bounded to 0.1..60 seconds. Forth accepts the selection recommendati
 as the baseline and resets to it at every bracket position; local trials do not
 change that baseline. These defaults require validation under the actual sky.
 
+Exposure guidance retains its existing default coverage target of seven low-risk measurements (`AF_EXPOSURE_TARGET_STARS`) and candidate window of 32 (`AF_EXPOSURE_TOP_STARS`). These exposure-only settings no longer depend on a final survivor limit; spatial weights do not affect exposure recommendations or trial retention.
+
 `finish_computation` commits pending samples, ends and frees the run. Each star
 needs five distinct positions and whole-fit R² >= 0.8. The direct-HFD model is
 `sqrt(h² + [s*(position-f)]²)`, with positive h/s and f inside the sampled bracket.
 Repeated positions are averaged before fitting. No exposure-risk, saturation,
-roundness or empirical contrast filter enters this stage. Choose up to the
-requested number of valid curves in frozen selection rank, then combine their
-focuses by the median.
+roundness or empirical contrast filter enters this stage. Combine all valid stellar focus estimates using their frozen spatial weights and a weighted median. At an exact half-weight split, use the midpoint of the two bounding values. No quality-ranked prefix or seven-star limit remains.
 
-E is the ceiling of the largest of one step, median individual focus standard
-errors, and `1.4826 * MAD` of the stellar focus estimates. Individual errors use
+E is the ceiling of the largest of one step, the spatially weighted median individual focus standard error, and `1.4826` times the spatially weighted median absolute deviation of stellar focus estimates from the weighted focus. Use the same entry-frame weights for all three combinations. Individual errors use
 the nonlinear-fit Jacobian covariance and residual variance with three fitted
 parameters. E is a local diagnostic, not a calibrated confidence interval or
 guarantee against systematic/model bias. A mathematically unavailable estimate

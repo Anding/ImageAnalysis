@@ -14,7 +14,7 @@ typedef struct FocusPoint {
 } FocusPoint;
 
 typedef struct Identity {
-    double x, y, quality;
+    double x, y, quality, weight;
 } Identity;
 
 typedef struct Trial {
@@ -32,7 +32,8 @@ typedef struct FitResult {
 } FitResult;
 
 static struct {
-    int active, selected, limit, tracked;
+    int active, selected, tracked;
+    double half_width, half_height;
     Identity identities[MAX_STARS];
     FocusPoint *points;
     size_t count, capacity;
@@ -45,13 +46,14 @@ static void reset(void)
     memset(&run, 0, sizeof(run));
 }
 
-int CALL start_computation(uint32_t max_stars)
+int CALL start_computation(uint32_t width, uint32_t height)
 {
     reset();
-    if (max_stars == 0 || max_stars > MAX_STARS)
+    if (width < 2 || height < 2)
         return -1;
     run.active = 1;
-    run.limit = (int)max_stars;
+    run.half_width = (width - 1.0) / 2.0;
+    run.half_height = (height - 1.0) / 2.0;
     return 0;
 }
 
@@ -110,6 +112,41 @@ static double median(double *values, size_t count)
         values[count / 2 - 1] / 2.0 + values[count / 2] / 2.0;
 }
 
+typedef struct WeightedValue {
+    double value, weight;
+} WeightedValue;
+
+static int compare_weighted_value(const void *left, const void *right)
+{
+    const WeightedValue *a = left, *b = right;
+    return (a->value > b->value) - (a->value < b->value);
+}
+
+/* Preserve the value/weight association and leave the caller's arrays intact.
+ * At an exact half-weight split, use the midpoint of the two bounding values.
+ */
+static double weighted_median(const double *values, const double *weights, size_t count)
+{
+    WeightedValue ordered[MAX_STARS];
+    double total = 0.0, cumulative = 0.0;
+    size_t i;
+    for (i = 0; i < count; ++i) {
+        ordered[i].value = values[i];
+        ordered[i].weight = weights[i];
+        total += weights[i];
+    }
+    qsort(ordered, count, sizeof(*ordered), compare_weighted_value);
+    for (i = 0; i < count; ++i) {
+        cumulative += ordered[i].weight;
+        if (cumulative >= total / 2.0) {
+            if (cumulative == total / 2.0 && i + 1 < count)
+                return ordered[i].value / 2.0 + ordered[i + 1].value / 2.0;
+            return ordered[i].value;
+        }
+    }
+    return ordered[count - 1].value;
+}
+
 static int record_count(const StarRecord *stars)
 {
     int count = 0;
@@ -162,6 +199,12 @@ static int collect_candidates(const StarRecord *stars, Identity *identities,
         identities[i].y = stars[index].y;
         identities[i].quality =
             ROUNDNESS_WEIGHT * roundness + BRIGHTNESS_WEIGHT * brightness;
+        /* Freeze spatial influence at entry; tracking may later move x/y. */
+        {
+            double u = (stars[index].x - run.half_width) / run.half_width;
+            double v = (stars[index].y - run.half_height) / run.half_height;
+            identities[i].weight = 1.0 / (1.0 + u * u + v * v);
+        }
         if (record_indices)
             record_indices[i] = index;
     }
@@ -201,13 +244,13 @@ static int recommend_exposure(const StarRecord *stars, const int *indices,
     double scales[MAX_STARS], target;
     double over_weight = 0.0, under_weight = 0.0;
     uint32_t current = bounded_exposure(*exposure), recommended;
-    int i, used = 0, needed = run.limit - low_risk;
+    int i, used = 0, needed = AF_EXPOSURE_TARGET_STARS - low_risk;
     int over_count = 0, under_count = 0, choose_under;
 
     if (!baseline && needed <= 0)
         return 0;
     if (baseline)
-        needed = run.limit;
+        needed = AF_EXPOSURE_TARGET_STARS;
     for (i = 0; i < count && i < top_count; ++i) {
         const StarRecord *star = stars + indices[i];
         if (!valid_scale(star))
@@ -284,8 +327,7 @@ int CALL select_focus_stars(const StarRecord *stars, uint32_t *exposure)
 
     bounded = bounded_exposure(*exposure);
     *exposure = bounded;
-    top_count = AF_EXPOSURE_TOP_STARS > run.limit ?
-        AF_EXPOSURE_TOP_STARS : run.limit;
+    top_count = AF_EXPOSURE_TOP_STARS;
     if (top_count > selected)
         top_count = selected;
     (void)recommend_exposure(stars, indices, top_count, top_count, 1, 0,
@@ -404,8 +446,7 @@ int CALL add_focus_point(const StarRecord *stars, int32_t position,
             indices[count++] = indices[i];
     }
     {
-        int top_count = AF_EXPOSURE_TOP_STARS > run.limit ?
-            AF_EXPOSURE_TOP_STARS : run.limit;
+        int top_count = AF_EXPOSURE_TOP_STARS;
         if (top_count > count)
             top_count = count;
         exposure_changed = recommend_exposure(stars, indices, count,
@@ -759,6 +800,7 @@ int CALL finish_computation(int32_t *best_focus, uint32_t *error)
 {
     FitResult results[MAX_STARS];
     double focuses[MAX_STARS], deviations[MAX_STARS], uncertainties[MAX_STARS];
+    double weights[MAX_STARS];
     double central, spread, uncertainty, rounded;
     size_t count = 0, i;
     int identity, status = -1;
@@ -771,21 +813,22 @@ int CALL finish_computation(int32_t *best_focus, uint32_t *error)
         goto done;
     if (!best_focus || !error || !run.selected)
         goto done;
-    for (identity = 0; identity < run.tracked && count < (size_t)run.limit;
-        ++identity) {
+    for (identity = 0; identity < run.tracked; ++identity) {
         if (fit_identity(identity, &results[count])) {
             focuses[count] = results[count].focus;
             uncertainties[count] = results[count].uncertainty;
+            weights[count] = run.identities[identity].weight;
             ++count;
         }
     }
     if (count == 0)
         goto done;
-    central = median(focuses, count);
+    central = weighted_median(focuses, weights, count);
     for (i = 0; i < count; ++i)
         deviations[i] = fabs(focuses[i] - central);
-    spread = 1.4826 * median(deviations, count);
-    uncertainty = ceil(fmax(1.0, fmax(median(uncertainties, count), spread)));
+    spread = 1.4826 * weighted_median(deviations, weights, count);
+    uncertainty = ceil(fmax(1.0,
+        fmax(weighted_median(uncertainties, weights, count), spread)));
     rounded = round(central);
     if (!isfinite(rounded) || rounded < INT32_MIN || rounded > INT32_MAX ||
         !isfinite(uncertainty) || uncertainty > UINT32_MAX)

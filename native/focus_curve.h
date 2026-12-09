@@ -1,4 +1,4 @@
-/* One active computation; star records are the only image-analysis boundary. */
+/* One active computation; bitmap geometry and star records, never equipment handles. */
 #ifndef FOCUS_CURVE_H
 #define FOCUS_CURVE_H
 
@@ -8,13 +8,17 @@
 extern "C" {
 #endif
 
-/* Reset the previous run. max_stars is the requested final fit count (1..256). */
-EXPORT int CALL start_computation(uint32_t max_stars);
+/* Reset the previous run with bitmap dimensions (both >=2). All valid curves
+ * contribute; there is no final survivor limit. Keep ROI and binning fixed.
+ */
+EXPORT int CALL start_computation(uint32_t width, uint32_t height);
 
 /*
  * Freeze the ranked identity pool from the first frame and set its exposure
- * baseline. Saturation is not an admission gate. Returns 0 on selection and
- * -1 for invalid inputs or an empty selection. Called once per run.
+ * baseline. Freeze each identity's weight as 1/(1+u*u+v*v), with coordinates
+ * normalized about the bitmap centre to +/-1 at its outermost pixel centres.
+ * Saturation is not an admission gate. Returns 0 on selection and -1 for
+ * invalid inputs or an empty selection. Called once per run.
  */
 EXPORT int CALL select_focus_stars(const StarRecord *stars, uint32_t *exposure);
 
@@ -35,7 +39,10 @@ EXPORT int CALL finish_focus_point(void);
 /*
  * End the run and release its samples, on success or failure.
  * Commits a pending trial. 0 writes the best_focus and fit uncertainty in
- * integer focuser steps. -1 leaves best_focus unchanged and writes UINT32_MAX
+ * integer focuser steps. Best focus is the centre-weighted median of all valid
+ * stellar fits. Error is ceil(max(1, weighted median fit standard error,
+ * 1.4826 * weighted median absolute deviation from best focus)).
+ * -1 leaves best_focus unchanged and writes UINT32_MAX
  * to error when available. Error is not a calibrated real-world guarantee.
  */
 EXPORT int CALL finish_computation(int32_t *best_focus, uint32_t *error);
