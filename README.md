@@ -5,6 +5,43 @@ pixel/statistics, display functions, stateless stars and the stateful focus-curv
 ABI. It depends on Formats, not on the application. These remain separate source
 files, not independently loadable packages.
 
+## Capture-only sensor metrology
+
+`SensorMetrology.f`, loaded by `Library.f`, binds separate tilt/backfocus
+start/add/finish contexts. They record evidence only: no tracking, fitting,
+corrections, equipment calls or changes to autofocus.
+
+The locked Win32 `__cdecl` ABI and status/schema authority are in
+`native\sensor_metrology.h`:
+
+```c
+int start_tilt_computation(const char *directory, uint32_t width, uint32_t height);
+int add_tilt_point(const StarRecord *stars, const char *observation_json);
+int finish_tilt_computation(const char *completion_json);
+int start_backfocus_computation(const char *directory, uint32_t width, uint32_t height);
+int add_backfocus_point(const StarRecord *stars, const char *observation_json);
+int finish_backfocus_computation(const char *completion_json);
+```
+
+Forth creates the run-UUID directory, owns operator events/retained images, and
+supplies NUL-terminated valid JSON objects carrying explicit event, image
+UUID/authoritative path, offsets, metadata and autofocus associations. C treats
+those associations opaquely. It writes `run.json` (including every actual
+compile-time analysis parameter), `observations.jsonl`, unique per-image TSVs
+of all star fields and `completion.json`. Inputs are consumed synchronously;
+each observation is flushed before success. Empty and repeated observations
+are retained. Existing datasets are never overwritten. Statuses are 0 success,
+-1 invalid input, -2 lifecycle error, -3 I/O failure, -4 allocation failure.
+After I/O failure, finish with a valid completion object to close that context;
+partial files remain and no successful completion is claimed.
+
+Hardware-free validation: compile `native\sensor_metrology.c` and
+`native\test_sensor_metrology.c` as Win32 with `/W4 /WX` into
+`bld\test_sensor_metrology.exe`, then run
+`PowerShell\Test-SensorMetrology.ps1`. It independently parses JSON/TSV and
+removes its test datasets. Rebuild the DLL with the project; deploy bindings
+and DLL together only after stopping/restarting the owning Forth interpreter.
+
 `ImageAnalysis.f` contains the Forth histogram, pixel-statistics and image
 combination code. `compute-imageStats` writes only the existing pixel FITS
 keywords `MEAN`, `MEDIAN`, `MEDIANAD` and `SATPIX` (plus their section marker).
