@@ -19,6 +19,16 @@ try {
     $run = Get-Content (Join-Path $tilt 'run.json') -Raw | ConvertFrom-Json
     Assert ($run.schema -eq 1 -and $run.type -eq 'tilt' -and $run.run_uuid -eq 'tilt') 'Run identity mismatch.'
     Assert ($run.geometry.width -eq 640 -and $run.geometry.height -eq 480) 'Run geometry mismatch.'
+    $backRun = Get-Content (Join-Path $back 'run.json') -Raw | ConvertFrom-Json
+    Assert (($run.coordinates.screw_labels -join ',') -eq 'TL,TR,BL,BR') 'Wrong tilt screw labels/order.'
+    Assert (($backRun.coordinates.screw_labels -join ',') -eq 'B1,B2,B3') 'Wrong backfocus screw labels/order.'
+    foreach ($familyRun in @($run, $backRun)) {
+        Assert ($familyRun.coordinates.positive_rotation -eq 'clockwise viewed at adjustment screw head') 'Missing physical positive-turn convention.'
+        $retention = $familyRun.star_retention
+        Assert ($retention.grid_columns -eq 4 -and $retention.grid_rows -eq 4 -and
+            $retention.stars_per_sector -eq 16 -and $retention.max_stars -eq 256 -and
+            $retention.unused_slots_reassigned -ceq $false) 'Wrong actual detector retention metadata.'
+    }
     $parameters = Get-Content '.\native\analysis_parameters.h' |
         Select-String '^#define\s+(\w+)\s+([0-9.eE+-]+)\s*(?:/\*.*)?$'
     Assert (@($run.analysis_parameters.PSObject.Properties).Count -eq $parameters.Count) 'Incomplete parameter snapshot.'
@@ -61,7 +71,7 @@ try {
     Assert ($interrupted.completion.status -eq 'interrupted') 'Missing interruption.'
     $bounded = @(Import-Csv (Join-Path $dataset 'bounds\stars-00000001.tsv') -Delimiter "`t")
     Assert ($bounded.Count -eq 256) 'Capacity boundary dataset incomplete.'
-    'PASS independent JSON/TSV parsing, full actual parameters and all star fields'
+    'PASS independent JSON/TSV parsing, family conventions, detector retention, full actual parameters and all star fields'
 } finally {
     Remove-Item $dataset -Recurse -Force
 }

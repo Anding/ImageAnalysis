@@ -16,7 +16,12 @@
 extern "C" {
 #endif
 
-enum { MAX_STARS = 256 };
+enum {
+    MAX_STARS = 256,
+    SECTOR_AXIS = 4,
+    SECTOR_COUNT = SECTOR_AXIS * SECTOR_AXIS,
+    STARS_PER_SECTOR = MAX_STARS / SECTOR_COUNT
+};
 
 #pragma pack(push, 8)
 typedef struct StarRecord {

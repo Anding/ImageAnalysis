@@ -175,12 +175,18 @@ static int start(Recorder *run, const char *directory, uint32_t width,
         "\"x\":\"increases with bitmap column\",\"y\":\"increases with bitmap row\","
         "\"units\":\"bitmap pixels; moments pixels squared\","
         "\"sensor_mapping\":\"caller ROI/binning metadata\","
-        "\"screw_labels\":\"caller event/observation metadata defines physical "
-        "labels and viewing convention; no inferred sky orientation\","
+        "\"screw_labels\":%s,"
+        "\"positive_rotation\":\"clockwise viewed at adjustment screw head\","
         "\"offset_units\":\"cumulative turns\"},"
+        "\"star_retention\":{\"grid_columns\":%d,\"grid_rows\":%d,"
+        "\"stars_per_sector\":%d,\"max_stars\":%d,"
+        "\"unused_slots_reassigned\":false},"
         "\"implementation\":{\"source\":\"native/sensor_metrology.c\","
         "\"version\":1,\"compiler_msc\":%d,\"build\":\"%s %s\"},"
-        "\"analysis_parameters\":{", width, height, _MSC_VER, __DATE__, __TIME__);
+        "\"analysis_parameters\":{", width, height,
+        strcmp(type, "tilt") == 0 ? "[\"TL\",\"TR\",\"BL\",\"BR\"]" : "[\"B1\",\"B2\",\"B3\"]",
+        SECTOR_AXIS, SECTOR_AXIS, STARS_PER_SECTOR, MAX_STARS,
+        _MSC_VER, __DATE__, __TIME__);
     write_parameters(run, file);
     print(run, file, "}}\n");
     if (fflush(file) != 0) run->failed = 1;

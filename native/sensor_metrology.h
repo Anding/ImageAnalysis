@@ -16,8 +16,11 @@
  *
  * Schema 1 files, owned only by C (events/images remain caller-owned):
  * run.json: schema, type, run UUID (directory basename), geometry, coordinate
- *   convention, mechanical-label ownership, actual analysis_parameters.h values
- *   and implementation/build identity.
+ *   convention, family screw_labels (tilt TL/TR/BL/BR; backfocus B1/B2/B3),
+ *   positive_rotation (clockwise viewed at adjustment screw head),
+ *   star_retention (actual fixed grid_columns/grid_rows, stars_per_sector,
+ *   max_stars and unused_slots_reassigned=false), actual analysis_parameters.h
+ *   values and implementation/build identity.
  * observations.jsonl: {"schema":1,"observation":<caller object>,
  *   "star_count":N,"stars_file":"stars-NNNNNNNN.tsv"}. Whitespace outside JSON
  *   strings is removed to keep one observation per line; values are unchanged.
