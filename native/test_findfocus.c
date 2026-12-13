@@ -211,12 +211,89 @@ static void refinement_and_invalid_calls(void)
     no_candidate();
 }
 
+static void configurable_settings(void)
+{
+    CHECK(configure_findfocus(100, 3, 100, 100, 100) == 0);
+    CHECK(start_findfocus(0, 2000, 501) == 0);
+    frame(1, 1.0, 1.0);
+    CHECK(add_findfocus_point(stars, 1000) == 0);
+    CHECK(configure_findfocus(50, 5, 100, 100, 100) == -1);
+    finish(1000, 499, 1501, 167);
+
+    CHECK(configure_findfocus(25, 10, 100, 100, 100) == 0);
+    CHECK(start_findfocus(1000, 5500, 500) == 0);
+    CHECK(add_findfocus_point(stars, 1000) == 0);
+    finish(1000, 1000, 1125, 50);
+
+    CHECK(configure_findfocus(50, 5, 0, 100, 100) == 0);
+    CHECK(start_findfocus(0, 1000, 100) == 0);
+    frame(1, 1.0, 1.0);
+    CHECK(add_findfocus_point(stars, 400) == 0);
+    frame(8, 2.0, 1.0);
+    CHECK(add_findfocus_point(stars, 500) == 0);
+    finish(400, 350, 450, 20);
+
+    CHECK(configure_findfocus(50, 5, 100, 0, 100) == 0);
+    CHECK(start_findfocus(0, 1000, 100) == 0);
+    frame(1, 1.0, 0.1);
+    CHECK(add_findfocus_point(stars, 400) == 0);
+    frame(1, 2.0, 1.0);
+    CHECK(add_findfocus_point(stars, 500) == 0);
+    finish(400, 350, 450, 20);
+
+    CHECK(configure_findfocus(50, 5, 100, 100, 0) == 0);
+    CHECK(start_findfocus(0, 1000, 100) == 0);
+    frame(1, 1.0, 0.5);
+    CHECK(add_findfocus_point(stars, 400) == 0);
+    frame(1, 10.0, 1.0);
+    CHECK(add_findfocus_point(stars, 500) == 0);
+    finish(500, 450, 550, 20);
+
+    CHECK(configure_findfocus(50, 5, 50, 100, 100) == 0);
+    CHECK(start_findfocus(0, 1000, 100) == 0);
+    frame(1, 1.0, 1.0);
+    CHECK(add_findfocus_point(stars, 400) == 0);
+    frame(8, 2.0, 1.0); /* sqrt(8)/4 < 1; full count weighting would win. */
+    CHECK(add_findfocus_point(stars, 500) == 0);
+    finish(400, 350, 450, 20);
+
+    CHECK(configure_findfocus(50, 5, 100, 50, 100) == 0);
+    CHECK(start_findfocus(0, 1000, 100) == 0);
+    frame(1, 1.0, 0.25);
+    CHECK(add_findfocus_point(stars, 400) == 0);
+    frame(1, 1.5, 1.0); /* 0.5 > 1/2.25; full roundness weighting would lose. */
+    CHECK(add_findfocus_point(stars, 500) == 0);
+    finish(400, 350, 450, 20);
+
+    CHECK(configure_findfocus(50, 5, 100, 100, 50) == 0);
+    CHECK(start_findfocus(0, 1000, 100) == 0);
+    frame(1, 1.0, 1.0);
+    CHECK(add_findfocus_point(stars, 400) == 0);
+    frame(3, 2.0, 1.0); /* 3/2 > 1; full size weighting would lose. */
+    CHECK(add_findfocus_point(stars, 500) == 0);
+    finish(500, 450, 550, 20);
+
+    CHECK(configure_findfocus(0, 5, 100, 100, 100) == -1);
+    CHECK(configure_findfocus(50, 1, 100, 100, 100) == -1);
+    CHECK(configure_findfocus(50, 5, -1, 100, 100) == -1);
+    CHECK(configure_findfocus(50, 5, 100, 101, 100) == -1);
+    CHECK(configure_findfocus(50, 5, 100, 100, 101) == -1);
+    CHECK(configure_findfocus(50, 5, 0, 0, 0) == -1);
+    CHECK(configure_findfocus(INT32_MAX, 5, 100, 100, 100) == 0);
+    CHECK(start_findfocus(INT32_MIN, INT32_MAX, INT32_MAX) == 0);
+    frame(1, 1.0, 1.0);
+    CHECK(add_findfocus_point(stars, 0) == 0);
+    finish(0, INT32_MIN, INT32_MAX, INT32_MAX / 5);
+    CHECK(configure_findfocus(50, 5, 100, 100, 100) == 0);
+}
+
 int main(void)
 {
     score_winners();
     empty_reset_and_lifetime();
     invalid_measurements_and_capacity();
     refinement_and_invalid_calls();
+    configurable_settings();
     puts("PASS findfocus scoring, sweep isolation, input lifetime and refinement");
     return 0;
 }

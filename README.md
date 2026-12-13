@@ -8,6 +8,7 @@ files, not independently loadable packages.
 ## Coarse focus sweeps
 
 `FindFocus.f` binds the independent singleton in `native\findfocus.h`:
+`configure_findfocus(radius, divisor, count_weight, roundness_weight, size_weight)`,
 `start_findfocus(lower_limit, upper_limit, increment)`,
 `add_findfocus_point(stars, position)`, and
 `finish_findfocus(&best, &start, &end, &increment)`. All coordinates use signed
@@ -15,16 +16,17 @@ files, not independently loadable packages.
 invalid inputs/state (also no candidate at finish).
 
 Start each sweep with the **original** configured limits and current increment.
-Each frame scores valid star count times median(roundness/HFD-squared), using
-all available records up to `MAX_STARS`. Only finite positive HFD, roundness
+Each frame scores `N^(count_weight/100) × median(roundness^(roundness_weight/100) / HFD^(2 × size_weight/100))`, using all available records up to `MAX_STARS`. Each integer weight is 0–100; weights are independent, need not sum to 100, and at least one must be nonzero. Defaults are all 100, preserving valid star count times median(roundness/HFD-squared). Zero disables a scoring component, not valid-star eligibility. Only finite positive HFD, roundness
 in (0,1], and finite positive contributions count; saturation is not excluded.
 Even-count medians average the central pair. Empty/all-invalid frames succeed
 but cannot win, out-of-limit positions fail, and score ties keep the first
 measured position. Input lists are consumed synchronously, never retained.
 
+Configure before a run, between sweeps only. The radius is a positive integer percentage of the old increment on each side of the winner (default 50); the increment divisor is an integer at least two (default 5). Invalid configuration leaves settings unchanged.
+
 Finish returns the best measured position, next bounds at best plus/minus
-floor(old increment/2) clipped to the original limits, and next increment
-max(1,floor(old increment/5)). Finish deactivates the sweep even on failure;
+floor(old increment*radius/100) clipped to the original limits, and next increment
+max(1,floor(old increment/divisor)). Finish deactivates the sweep even on failure;
 outputs are untouched on failure. No scores/samples carry into another sweep.
 The Forth caller includes both endpoints in each sweep and owns stopping,
 equipment, acquisition, cancellation and optional FITS retention. There is no
