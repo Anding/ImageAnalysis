@@ -7,6 +7,8 @@ files, not independently loadable packages.
 
 ## Coarse focus sweeps
 
+The [findfocus technical essay](https://github.com/Anding/AstroImagingInForth/blob/main/docs/findfocus.md) explains the observing strategy, configurable equation and refinement, saved-autofocus replay evidence, and remaining limits of the method.
+
 `FindFocus.f` binds the independent singleton in `native\findfocus.h`:
 `configure_findfocus(radius, divisor, count_weight, roundness_weight, size_weight)`,
 `start_findfocus(lower_limit, upper_limit, increment)`,
