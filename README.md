@@ -1,9 +1,41 @@
 # ImageAnalysis
 
 `NEED ImageAnalysis` loads the complete repository through `Library.f`:
-pixel/statistics, display functions, stateless stars and the stateful focus-curve
-ABI. It depends on Formats, not on the application. These remain separate source
+pixel/statistics, display functions, stateless stars, focus curves and coarse
+focus sweeps. It depends on Formats, not on the application. These remain separate source
 files, not independently loadable packages.
+
+## Coarse focus sweeps
+
+`FindFocus.f` binds the independent singleton in `native\findfocus.h`:
+`start_findfocus(lower_limit, upper_limit, increment)`,
+`add_findfocus_point(stars, position)`, and
+`finish_findfocus(&best, &start, &end, &increment)`. All coordinates use signed
+32-bit integer focuser steps and all functions return 0 on success or -1 on
+invalid inputs/state (also no candidate at finish).
+
+Start each sweep with the **original** configured limits and current increment.
+Each frame scores valid star count times median(roundness/HFD-squared), using
+all available records up to `MAX_STARS`. Only finite positive HFD, roundness
+in (0,1], and finite positive contributions count; saturation is not excluded.
+Even-count medians average the central pair. Empty/all-invalid frames succeed
+but cannot win, out-of-limit positions fail, and score ties keep the first
+measured position. Input lists are consumed synchronously, never retained.
+
+Finish returns the best measured position, next bounds at best plus/minus
+floor(old increment/2) clipped to the original limits, and next increment
+max(1,floor(old increment/5)). Finish deactivates the sweep even on failure;
+outputs are untouched on failure. No scores/samples carry into another sweep.
+The Forth caller includes both endpoints in each sweep and owns stopping,
+equipment, acquisition, cancellation and optional FITS retention. There is no
+native fitting, persistence or automatic autofocus.
+
+Hardware-free validation: compile `native\findfocus.c` with
+`native\test_findfocus.c` using `/W4 /WX` and run the resulting executable.
+The Visual Studio project builds the exported ABI into `ImageAnalysisNative.dll`
+for Win32 (VFX) and x64, alongside the existing native features.
+`FindFocus_test1.f` is a hardware-free executable Forth ABI example; load it in
+a fresh interpreter using the matching Win32 DLL.
 
 ## Capture-only sensor metrology
 
