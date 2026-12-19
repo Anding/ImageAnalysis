@@ -45,44 +45,32 @@ a fresh interpreter using the matching Win32 DLL.
 
 `StarRegions.f` binds `measure_star_regions(current, baseline, width, height, counts, matched, medians, deltas)`. Inputs are caller-owned, zero-terminated `StarRecord` tables; baseline may be null for the first image. Outputs are nine row-major current counts, matched counts, median current HFDs and median individual matched-star HFD changes, in bitmap pixels. Negative change means sharper. Fewer than `SENSOR_REGION_MIN_STARS` usable measurements produces NaN rather than a misleading value. Absolute measurements use current regions; pairs use baseline regions. Keep geometry, ROI, filter and exposure consistent. There is no native run state, persistence, autofocus or equipment operation.
 
-`native\star_matching.c` supplies the same mutual-nearest centroid matcher to autofocus and live comparison. Ties are rejected and radius remains in `analysis_parameters.h`. Validate with `native\test_star_regions.c` plus the existing `native\test_focus_curve.c`, compiling their respective source sets with `/W4 /WX`.
+`native\star_matching.c` supplies the same mutual-nearest centroid matcher to autofocus, sensor metrology and live comparison. Ties are rejected and radius remains in `analysis_parameters.h`. Validate with `native\test_star_regions.c` plus the existing `native\test_focus_curve.c`, compiling their respective source sets with `/W4 /WX`.
 
-## Capture-only sensor metrology
+## Tracked-star sensor metrology
 
-`SensorMetrology.f`, loaded by `Library.f`, binds separate tilt/backfocus
-start/add/finish contexts. They record evidence only: no tracking, fitting,
-corrections, equipment calls or changes to autofocus.
-
-The locked Win32 `__cdecl` ABI and status/schema authority are in
-`native\sensor_metrology.h`:
+`SensorMetrology.f`, loaded by `Library.f`, binds separate tilt/backfocus numerical contexts. `native\sensor_metrology.h` defines the Win32 `__cdecl` ABI, status and schema:
 
 ```c
 int start_tilt_computation(const char *directory, uint32_t width, uint32_t height);
-int add_tilt_point(const StarRecord *stars, const char *observation_json);
+int add_tilt_point(const StarRecord *stars, int32_t axis, const int32_t *offsets, const char *observation_json);
+int get_tilt_result(double *turns, uint32_t *counts, double *optima);
 int finish_tilt_computation(const char *completion_json);
 int start_backfocus_computation(const char *directory, uint32_t width, uint32_t height);
-int add_backfocus_point(const StarRecord *stars, const char *observation_json);
+int add_backfocus_point(const StarRecord *stars, int32_t axis, const int32_t *offsets, const char *observation_json);
+int get_backfocus_result(double *turns, uint32_t *counts, double *optima);
 int finish_backfocus_computation(const char *completion_json);
 ```
 
-Forth creates the run-UUID directory, owns operator events/retained images, and
-supplies NUL-terminated valid JSON objects carrying explicit event, image
-UUID/authoritative path, offsets, metadata and autofocus associations. C treats
-those associations opaquely. It writes `run.json` (including every actual
-compile-time analysis parameter), `observations.jsonl`, unique per-image TSVs
-of all star fields and `completion.json`. Inputs are consumed synchronously;
-each observation is flushed before success. Empty and repeated observations
-are retained. Existing datasets are never overwritten. Statuses are 0 success,
--1 invalid input, -2 lifecycle error, -3 I/O failure, -4 allocation failure.
-After I/O failure, finish with a valid completion object to close that context;
-partial files remain and no successful completion is claimed.
+Forth creates the UUID directory and owns events, images, equipment and independent autofocus. C consumes stars synchronously, retains numerical HFD samples and receives confirmed cumulative offsets as signed hundredths of a turn, separately from opaque image/metadata JSON. Axis is 0 horizontal tilt, 1 vertical tilt or 2 backfocus. Only pure `(-s,+s,-s,+s)`, `(-s,-s,+s,+s)` or `(s,s,s)` positions enter fitting; uneven partial movements remain logged. Repeated coordinates replace numerical samples, not images/events. The shared mutual-nearest matcher advances centroid positions while preserving entry 3×3 regions; ties are skipped.
 
-Hardware-free validation: compile `native\sensor_metrology.c` and
-`native\test_sensor_metrology.c` as Win32 with `/W4 /WX` into
-`bld\test_sensor_metrology.exe`, then run
-`PowerShell\Test-SensorMetrology.ps1`. It independently parses JSON/TSV and
-removes its test datasets. Rebuild the DLL with the project; deploy bindings
-and DLL together only after stopping/restarting the owning Forth interpreter.
+`native\hfd_curve.c` is the shared autofocus/metrology fitter: `HFD=hypot(h,slope*(position-best))`. Metrology separately tunes `SENSOR_MIN_POSITIONS` (5) and `SENSOR_MIN_FIT_R_SQUARED` (0.8), requires an interior optimum and at least `SENSOR_REGION_MIN_STARS` (5) fitted stars in each relevant region. Tilt takes three opposite-edge regional-optimum midpoints per mode and their median, then combines independent H/V into `(-H-V,H-V,-H+V,H+V)`. Backfocus minimises the mean predicted HFD of eight equally weighted outer regions over their common fitted travel; the centre is excluded. The convex fitted objective is solved by bounded derivative bisection. No extrapolation, screw movement or centre-weighted autofocus aggregation is used.
+
+Get-result queries do not consume state. Outputs are four tilt or three backfocus double screw turns from entry zero, positive clockwise; regional counts are uint32 and optima are doubles. Tilt returns 18 regions (H then V); backfocus returns nine. Missing optima/corrections are NaN. Status `-5` means insufficient fitted coverage/bracketing, not capture failure; other statuses are 0 success, -1 invalid, -2 lifecycle, -3 I/O, -4 allocation. Geometry and the fixed physical capture view must stay unchanged; no preview rotation/flip is applied.
+
+Schema 2 writes `run.json` (including actual analysis parameters), flushed `observations.jsonl` (image association, detection count and fit-included flag), and `completion.json` with numerical validity, screw turns, regional best positions and fitted counts. No star table is serialized. Empty lists are valid observations but cannot produce an optical solution. Finish persists completion and releases state independently of optical sufficiency; unavailable numerical values are JSON null. Existing datasets are never overwritten. After I/O failure a valid finish still releases the context and reports failure; partial files remain.
+
+Hardware-free validation: compile `native\sensor_metrology.c`, `native\hfd_curve.c`, `native\star_matching.c` and `native\test_sensor_metrology.c` with `/W4 /WX` into `bld\test_sensor_metrology.exe`, then run `PowerShell\Test-SensorMetrology.ps1` for independent JSON/result checks and owned-dataset cleanup. Tests cover known optima, retakes, drift across region boundaries, equal regional weighting, insufficient distinct samples/coverage, non-bracketing and uneven movements. Build Win32/x64 through the project; deploy matching bindings/DLL together and restart owned Forth interpreters.
 
 `ImageAnalysis.f` contains the Forth histogram, pixel-statistics and image
 combination code. `compute-imageStats` writes only the existing pixel FITS
@@ -268,7 +256,7 @@ extra robust weighting/outlier gates, preserving the sample-count/R² boundary.
 
 The curve module consumes only star records: it never invokes bitmap analysis,
 controls equipment, writes FITS metadata or decides whether to apply focus.
-Compile `native\focus_curve.c` with `native\test_focus_curve.c` alone for its
+Compile `native\focus_curve.c`, `native\hfd_curve.c` and `native\star_matching.c` with `native\test_focus_curve.c` for its
 synthetic regression. `AstroImagingInForth\capabilities\Autofocus.f` is the
 Forth caller: acquire through the existing pipeline, submit `FRAME_STARS`,
 select once, retain best bounded trials at each position, and finish/apply or
