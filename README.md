@@ -41,6 +41,12 @@ for Win32 (VFX) and x64, alongside the existing native features.
 `FindFocus_test1.f` is a hardware-free executable Forth ABI example; load it in
 a fresh interpreter using the matching Win32 DLL.
 
+## Live regional HFD
+
+`StarRegions.f` binds `measure_star_regions(current, baseline, width, height, counts, matched, medians, deltas)`. Inputs are caller-owned, zero-terminated `StarRecord` tables; baseline may be null for the first image. Outputs are nine row-major current counts, matched counts, median current HFDs and median individual matched-star HFD changes, in bitmap pixels. Negative change means sharper. Fewer than `SENSOR_REGION_MIN_STARS` usable measurements produces NaN rather than a misleading value. Absolute measurements use current regions; pairs use baseline regions. Keep geometry, ROI, filter and exposure consistent. There is no native run state, persistence, autofocus or equipment operation.
+
+`native\star_matching.c` supplies the same mutual-nearest centroid matcher to autofocus and live comparison. Ties are rejected and radius remains in `analysis_parameters.h`. Validate with `native\test_star_regions.c` plus the existing `native\test_focus_curve.c`, compiling their respective source sets with `/W4 /WX`.
+
 ## Capture-only sensor metrology
 
 `SensorMetrology.f`, loaded by `Library.f`, binds separate tilt/backfocus

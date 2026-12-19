@@ -1,5 +1,6 @@
 #include "focus_curve.h"
 #include "analysis_parameters.h"
+#include "star_matching.h"
 
 #include <float.h>
 #include <math.h>
@@ -335,55 +336,6 @@ int CALL select_focus_stars(const StarRecord *stars, uint32_t *exposure)
     return 0;
 }
 
-static int nearest_detection(const StarRecord *stars, int count, double x,
-    double y, int *tie)
-{
-    double best = MATCH_RADIUS_PIXELS * MATCH_RADIUS_PIXELS;
-    int selected = -1, ambiguous = 0, i;
-    for (i = 0; i < count; ++i) {
-        double dx, dy, distance;
-        if (!finite_centroid(stars + i))
-            continue;
-        dx = stars[i].x - x;
-        dy = stars[i].y - y;
-        distance = dx * dx + dy * dy;
-        if (distance < best || (selected < 0 && distance == best)) {
-            best = distance;
-            selected = i;
-            ambiguous = 0;
-        } else if (distance == best && selected >= 0) {
-            ambiguous = 1;
-        }
-    }
-    *tie = ambiguous;
-    return ambiguous ? -1 : selected;
-}
-
-static int match_identity(const StarRecord *stars, int count, int identity)
-{
-    int tie, selected, nearest_identity = -1, identity_tie = 0, i;
-    selected = nearest_detection(stars, count, run.identities[identity].x,
-        run.identities[identity].y, &tie);
-    if (selected < 0 || tie)
-        return -1;
-    {
-        double best = MATCH_RADIUS_PIXELS * MATCH_RADIUS_PIXELS;
-        for (i = 0; i < run.tracked; ++i) {
-            double dx = stars[selected].x - run.identities[i].x;
-            double dy = stars[selected].y - run.identities[i].y;
-            double distance = dx * dx + dy * dy;
-            if (distance < best || (nearest_identity < 0 && distance == best)) {
-                best = distance;
-                nearest_identity = i;
-                identity_tie = 0;
-            } else if (distance == best) {
-                identity_tie = 1;
-            }
-        }
-    }
-    return !identity_tie && nearest_identity == identity ? selected : -1;
-}
-
 static int better_trial(const Trial *candidate, const Trial *best)
 {
     if (!best->valid)
@@ -399,6 +351,7 @@ int CALL add_focus_point(const StarRecord *stars, int32_t position,
     uint32_t *exposure)
 {
     int indices[MAX_STARS], low_risk = 0, count, i;
+    StarPosition positions[MAX_STARS];
     Trial candidate;
     int exposure_changed;
     uint32_t original_exposure;
@@ -411,7 +364,11 @@ int CALL add_focus_point(const StarRecord *stars, int32_t position,
     memset(&candidate, 0, sizeof(candidate));
     candidate.position = position;
     for (i = 0; i < run.tracked; ++i) {
-        int index = match_identity(stars, count, i);
+        positions[i].x = run.identities[i].x;
+        positions[i].y = run.identities[i].y;
+    }
+    for (i = 0; i < run.tracked; ++i) {
+        int index = match_star(stars, count, positions, run.tracked, i);
         indices[i] = index;
         if (index < 0)
             continue;

@@ -24,6 +24,12 @@
     <ClCompile Include="..\native\sensor_metrology.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\native\star_matching.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="..\native\star_regions.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\native\analysis_parameters.h">
@@ -36,6 +42,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="..\native\sensor_metrology.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\native\star_matching.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="..\native\star_regions.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

@@ -20,6 +20,7 @@
 #define BRIGHTNESS_WEIGHT 0.5
 #define DUPLICATE_RADIUS_PIXELS 1.0     /* Suppress coincident measured identities. */
 #define MATCH_RADIUS_PIXELS 8.0
+#define SENSOR_REGION_MIN_STARS 5       /* Regional HFD/delta needs this many usable stars. */
 
 /* Exposure heuristics: peak significance is not a calibrated stellar SNR.
  * MAD -> Gaussian sigma; with sky-dominated noise significance grows as sqrt(t).
